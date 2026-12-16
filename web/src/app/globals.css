@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+
+  --color-primary: #0066ff;
+  --color-primary-soft: #eaf2ff;
+  --color-canvas: #ffffff;
+  --color-heading: #171719;
+  --color-body: #333333;
+  --color-secondary: #858688;
+  --color-subtle: #f8f8f8;
+  --color-hairline: #e8e9ea;
+  --color-danger: #ff4242;
+
+  --radius-control: 8px;
+  --radius-chip: 10px;
+  --radius-card: 12px;
+  --radius-menu: 16px;
+
+  --shadow-menu: 0 2px 4px -2px rgba(23, 23, 23, 0.06), 0 4px 6px -1px rgba(23, 23, 23, 0.06);
+  --shadow-line: inset 0 0 0 1px rgba(112, 115, 124, 0.16);
+  --shadow-line-primary: inset 0 0 0 1px #0066ff;
+}
+
+html {
+  min-width: 1200px; /* desktop web service */
+}
+
+body {
+  background: #ffffff;
+  color: #333333;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.43;
+  -webkit-font-smoothing: antialiased;
+}
+
+.t-page { font-size: 28px; font-weight: 700; line-height: 1.36; letter-spacing: -0.6px; color: #171719; }
+.t-heading { font-size: 22px; font-weight: 600; line-height: 1.36; letter-spacing: -0.4268px; color: #171719; }
+.t-subtitle { font-size: 16px; font-weight: 600; line-height: 1.5; letter-spacing: 0.0912px; color: #171719; }
+.t-support { font-size: 15px; font-weight: 600; line-height: 22px; letter-spacing: 0.144px; color: #171719; }
+.t-caption { font-size: 12px; font-weight: 500; line-height: 1.33; letter-spacing: 0.3024px; color: #858688; }
+
+/* State layer: #171719 overlay for hover / pressed */
+.state-layer { position: relative; isolation: isolate; }
+.state-layer::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: #171719; opacity: 0; pointer-events: none;
+}
+.state-layer:hover::after { opacity: 0.0375; }
+.state-layer:active::after { opacity: 0.09; }
+.state-layer-strong:hover::after { opacity: 0.075; }
+.state-layer-strong:active::after { opacity: 0.18; }
+.state-layer:disabled::after { opacity: 0; }
+
+:focus-visible { outline: 2px solid #0066ff; outline-offset: 1px; }
+
+/* Job card media zoom */
+.card-media { overflow: hidden; border-radius: 12px; }
+.card-media > * { transition: transform 0.2s ease; }
+.group:hover .card-media > * { transform: scale(1.025); }
+
+.scrollbar-thin::-webkit-scrollbar { height: 8px; width: 8px; }
+.scrollbar-thin::-webkit-scrollbar-thumb { background: #e8e9ea; border-radius: 9999px; }
