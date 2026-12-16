@@ -152,9 +152,34 @@ export type Profile = {
 
 export type Plan = "free" | "premium";
 
+/** 토스 결제 1건 (화면 표시용 요약. 원본은 토스에 있음) */
+export type PaymentRecord = {
+  paymentKey: string;
+  orderId: string;
+  orderName: string;
+  amount: number;
+  method: string;
+  status: "DONE" | "CANCELED";
+  approvedAt: string;
+  canceledAt?: string | null;
+  receiptUrl?: string | null;
+};
+
+/** Premium 이용권. 자동 갱신 없이 expiresAt 까지 이용한다. */
+export type Subscription = {
+  plan: "premium";
+  status: "active" | "canceled" | "expired";
+  startedAt: string;
+  expiresAt: string;
+  orderId: string;
+  paymentKey: string;
+};
+
 export type AppState = {
   profile: Profile;
   plan: Plan;
+  subscription?: Subscription | null;
+  payments?: PaymentRecord[];
   aiUsage: { month: string; count: number };
   jobs: Job[];
   documents: Document[];

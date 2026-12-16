@@ -1,7 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { Check, Minus } from "lucide-react";
 import { useStore } from "@/lib/store";
+import { PREMIUM_DAYS, PREMIUM_PRICE, REFUND_DAYS } from "@/lib/billing";
+import { PaymentModal } from "@/components/payment-modal";
 import { FREE_AI_LIMIT, PREMIUM_AI_LIMIT } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button, Notice, PageHeader } from "@/components/ui";
@@ -17,10 +20,12 @@ const ROWS: [string, string | boolean, string | boolean][] = [
 ];
 
 export default function PricingPage() {
-  const { state, setPlan, aiRemaining } = useStore();
+  const { state, aiRemaining } = useStore();
+  const [payOpen, setPayOpen] = useState(false);
+  const sub = state.subscription?.status === "active" ? state.subscription : null;
   const plans = [
     { id: "free" as const, name: "Free", price: "0원", desc: "공고와 문서를 한곳에서 관리하고 싶은 분" },
-    { id: "premium" as const, name: "Premium", price: "가격 검증 중", desc: "AI로 지원 준비 시간을 줄이고 싶은 분" },
+    { id: "premium" as const, name: "Premium", price: `${PREMIUM_PRICE.toLocaleString("ko-KR")}원 / ${PREMIUM_DAYS}일`, desc: "AI로 지원 준비 시간을 줄이고 싶은 분" },
   ];
 
   return (
@@ -29,7 +34,8 @@ export default function PricingPage() {
 
       <div className="mb-6">
         <Notice tone="warn">
-          결제 기능은 테스트 단계예요. 아직 실제 결제는 이뤄지지 않으며, 아래 버튼은 이 브라우저에서 Premium 기능을 미리 체험하는 용도예요. 이번 달 남은 AI 이용량: <b>{aiRemaining()}회</b>
+          토스페이먼츠 <b>테스트 결제</b>예요. 결제창에서 결제해도 실제로 돈이 나가지 않아요. Premium은 {PREMIUM_DAYS}일 이용권이고 자동으로 다시 결제되지 않으며,
+          결제일로부터 {REFUND_DAYS}일 이내에는 마이페이지에서 전액 환불받을 수 있어요. 이번 달 남은 AI 이용량: <b>{aiRemaining()}회</b>
         </Notice>
       </div>
 
@@ -57,13 +63,28 @@ export default function PricingPage() {
                 })}
               </ul>
               <div className="mt-8">
-                {current ? (
+                {p.id === "premium" ? (
+                  sub ? (
+                    <div className="flex flex-col gap-2">
+                      <Button size="lg" className="w-full" disabled>
+                        {new Date(sub.expiresAt).toLocaleDateString("ko-KR")}까지 이용 중
+                      </Button>
+                      <Button size="lg" variant="outline" className="w-full" onClick={() => setPayOpen(true)}>
+                        {PREMIUM_DAYS}일 연장 결제
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button size="lg" variant="primary" className="w-full" onClick={() => setPayOpen(true)}>
+                      {PREMIUM_PRICE.toLocaleString("ko-KR")}원 결제하고 시작하기
+                    </Button>
+                  )
+                ) : current ? (
                   <Button size="lg" className="w-full" disabled>
                     현재 요금제
                   </Button>
                 ) : (
-                  <Button size="lg" variant={p.id === "premium" ? "primary" : "outline"} className="w-full" onClick={() => setPlan(p.id)}>
-                    {p.id === "premium" ? "Premium 체험하기 (테스트)" : "Free로 변경"}
+                  <Button size="lg" variant="outline" className="w-full" href="/settings">
+                    구독 관리 (마이페이지)
                   </Button>
                 )}
               </div>
@@ -71,6 +92,7 @@ export default function PricingPage() {
           );
         })}
       </div>
+      {payOpen && <PaymentModal onClose={() => setPayOpen(false)} />}
     </div>
   );
 }

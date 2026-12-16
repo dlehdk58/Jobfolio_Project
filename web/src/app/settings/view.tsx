@@ -3,10 +3,36 @@
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { FREE_AI_LIMIT, PREMIUM_AI_LIMIT } from "@/lib/types";
-import { Button, Field, Input, Notice, PageHeader, Panel } from "@/components/ui";
+import { REFUND_DAYS, isRefundable } from "@/lib/billing";
+import type { PaymentRecord } from "@/lib/types";
+import { Button, Field, Input, Label, Notice, PageHeader, Panel } from "@/components/ui";
 
 export default function SettingsPage() {
-  const { state, setProfile, aiRemaining, resetDemo, clearAll } = useStore();
+  const { state, setProfile, aiRemaining, resetDemo, clearAll, markRefunded } = useStore();
+  const [refunding, setRefunding] = useState<string | null>(null);
+  const [billingError, setBillingError] = useState("");
+  const sub = state.subscription;
+  const payments = state.payments ?? [];
+
+  async function refund(p: PaymentRecord) {
+    if (!confirm(`${p.amount.toLocaleString("ko-KR")}원을 전액 환불하고 Premium을 해지할까요? 해지하면 바로 Free로 바뀌어요.`)) return;
+    setRefunding(p.orderId);
+    setBillingError("");
+    try {
+      const res = await fetch("/api/payments/cancel", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ paymentKey: p.paymentKey }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? "환불하지 못했어요.");
+      markRefunded({ ...p, status: "CANCELED", canceledAt: json.canceledAt });
+    } catch (e) {
+      setBillingError(e instanceof Error ? e.message : "환불하지 못했어요.");
+    } finally {
+      setRefunding(null);
+    }
+  }
   const [name, setName] = useState(state.profile.name);
   const [role, setRole] = useState(state.profile.desiredRole);
   const [saved, setSaved] = useState(false);
@@ -40,6 +66,60 @@ export default function SettingsPage() {
                 저장
               </Button>
             </div>
+          </Panel>
+
+          <Panel>
+            <h2 className="t-heading mb-2">구독 · 결제 내역</h2>
+            <p className="mb-5 text-[14px] text-secondary">
+              {sub?.status === "active"
+                ? `Premium 이용권을 ${new Date(sub.expiresAt).toLocaleDateString("ko-KR")}까지 이용할 수 있어요. 자동으로 다시 결제되지 않아요.`
+                : sub?.status === "expired"
+                  ? "Premium 이용 기간이 끝나 Free로 바뀌었어요."
+                  : sub?.status === "canceled"
+                    ? "Premium을 해지하고 환불했어요."
+                    : "아직 결제 내역이 없어요."}{" "}
+              결제일로부터 {REFUND_DAYS}일 이내 결제는 전액 환불할 수 있어요.
+            </p>
+            {billingError && (
+              <div className="mb-3">
+                <Notice tone="error">{billingError}</Notice>
+              </div>
+            )}
+            {payments.length > 0 ? (
+              <ul className="flex flex-col gap-2">
+                {payments.map((p) => {
+                  const canRefund = p.status === "DONE" && isRefundable(p.approvedAt);
+                  return (
+                    <li key={p.orderId} className="flex items-center gap-4 rounded-card bg-subtle px-5 py-4">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <p className="text-[15px] font-semibold text-heading">{p.orderName}</p>
+                          {p.status === "CANCELED" ? <Label tone="red">환불 완료</Label> : <Label tone="green">결제 완료</Label>}
+                        </div>
+                        <p className="t-caption mt-0.5">
+                          {new Date(p.approvedAt).toLocaleString("ko-KR")} · {p.method || "결제"} · {p.amount.toLocaleString("ko-KR")}원
+                          {p.canceledAt && ` · 환불 ${new Date(p.canceledAt).toLocaleDateString("ko-KR")}`}
+                        </p>
+                      </div>
+                      {p.receiptUrl && (
+                        <Button href={p.receiptUrl} target="_blank" rel="noreferrer">
+                          영수증
+                        </Button>
+                      )}
+                      {canRefund && (
+                        <Button variant="danger" disabled={refunding === p.orderId} onClick={() => refund(p)}>
+                          {refunding === p.orderId ? "환불 중…" : "환불·해지"}
+                        </Button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <Button href="/pricing" variant="primary">
+                Premium 알아보기
+              </Button>
+            )}
           </Panel>
 
           <Panel>

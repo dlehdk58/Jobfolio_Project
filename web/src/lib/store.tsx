@@ -1,11 +1,12 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import type { AppState, CoverLetterDraft, DocType, DocVersion, Document, Experience, Job } from "./types";
+import type { AppState, CoverLetterDraft, DocType, DocVersion, Document, Experience, Job, PaymentRecord } from "./types";
 import { FREE_AI_LIMIT, PREMIUM_AI_LIMIT } from "./types";
 import { createSeed } from "./seed";
 import { nowISO, todayStr, uid } from "./utils";
 import { deleteFile } from "./file-store";
+import { PREMIUM_DAYS, addDays } from "./billing";
 
 /**
  * MVP 데이터 계층.
@@ -31,6 +32,10 @@ type Actions = {
   deleteDraft: (id: string) => void;
   setProfile: (p: Partial<AppState["profile"]>) => void;
   setPlan: (plan: AppState["plan"]) => void;
+  /** 결제 승인 후 Premium 이용권 시작 (같은 주문은 한 번만 반영) */
+  activatePremium: (payment: PaymentRecord) => void;
+  /** 환불 완료 후 이용권 해지 */
+  markRefunded: (payment: PaymentRecord) => void;
   aiRemaining: () => number;
   consumeAI: () => boolean;
   resetDemo: () => void;
@@ -42,11 +47,20 @@ const Ctx = createContext<Actions | null>(null);
 function load(): AppState {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as AppState;
+    if (raw) return expireSubscription(JSON.parse(raw) as AppState);
   } catch {
     /* ignore */
   }
   return createSeed();
+}
+
+/** 이용 기간이 끝난 Premium 이용권은 Free 로 되돌린다 (자동 결제 없음) */
+function expireSubscription(s: AppState): AppState {
+  const sub = s.subscription;
+  if (sub?.status === "active" && new Date(sub.expiresAt).getTime() < Date.now()) {
+    return { ...s, plan: "free", subscription: { ...sub, status: "expired" } };
+  }
+  return s;
 }
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
@@ -164,6 +178,44 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
       setPlan(plan) {
         update((s) => ({ ...s, plan }));
+      },
+      activatePremium(p) {
+        update((s) => {
+          const payments = s.payments ?? [];
+          if (payments.some((x) => x.orderId === p.orderId)) return s;
+          // 이용 중에 다시 결제하면 남은 기간 뒤에 이어 붙인다.
+          const base =
+            s.subscription?.status === "active" && new Date(s.subscription.expiresAt) > new Date(p.approvedAt)
+              ? s.subscription.expiresAt
+              : p.approvedAt;
+          return {
+            ...s,
+            plan: "premium",
+            payments: [p, ...payments],
+            subscription: {
+              plan: "premium",
+              status: "active",
+              startedAt: s.subscription?.status === "active" ? s.subscription.startedAt : p.approvedAt,
+              expiresAt: addDays(base, PREMIUM_DAYS),
+              orderId: p.orderId,
+              paymentKey: p.paymentKey,
+            },
+          };
+        });
+      },
+      markRefunded(p) {
+        update((s) => {
+          const payments = (s.payments ?? []).map((x) =>
+            x.orderId === p.orderId ? { ...x, status: "CANCELED" as const, canceledAt: p.canceledAt ?? nowISO() } : x,
+          );
+          const isCurrent = s.subscription?.orderId === p.orderId;
+          return {
+            ...s,
+            payments,
+            plan: isCurrent ? "free" : s.plan,
+            subscription: isCurrent && s.subscription ? { ...s.subscription, status: "canceled" } : s.subscription,
+          };
+        });
       },
       aiRemaining() {
         return Math.max(0, limit - used);
